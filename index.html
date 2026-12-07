@@ -106,8 +106,6 @@
 
         .scout-atleta-selector { display: flex; overflow-x: auto; gap: 10px; padding: 15px 0; scrollbar-width: none; }
         .scout-atleta-card { min-width: 85px; height: 70px; background: var(--card); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid var(--border); cursor: pointer; transition: 0.2s; padding: 0 6px; flex-shrink: 0; }
-        .scout-atleta-card.team-card { border-color: #38bdf8; background: rgba(2, 132, 199, 0.14); }
-        .scout-atleta-card.team-card strong { color: #38bdf8; font-size: 11px; letter-spacing: 0.4px; }
         .scout-atleta-card.active { border-color: var(--success); background: var(--card-inner); transform: scale(1.05); }
         .scout-atleta-card span { font-size: 10px; margin-top: 3px; text-align: center; color: var(--gray-light); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         
@@ -318,7 +316,7 @@
         </select>
     </div>
 
-    <h3 id="scout-atleta-nome" style="text-align: center; color: var(--success);">Selecione uma atleta ou Equipa</h3>
+    <h3 id="scout-atleta-nome" style="text-align: center; color: var(--success);">Selecione uma atleta</h3>
     
     <div class="scout-atleta-selector" id="scout-lista-atletas"></div>
     
@@ -400,8 +398,19 @@
             </div>
         </div>
 
+        <div class="scout-action-group" style="border-color: #38bdf8;">
+            <label style="color: #38bdf8;">Equipa (Coletivo)</label>
+            <div class="scout-btn-grid">
+                <button class="btn-star" onclick="trackTeamScout('#')"># Pto</button>
+                <button class="btn-plus" onclick="trackTeamScout('+')">+</button>
+                <button class="btn-slash" onclick="trackTeamScout('!')">!</button>
+                <button class="btn-minus" onclick="trackTeamScout('-')">-</button>
+                <button class="btn-equal" onclick="trackTeamScout('=')">= Erro</button>
+            </div>
+        </div>
+
         <div class="scout-action-group" style="grid-column: span 2; border-color: var(--accent); background: rgba(244, 63, 94, 0.08);">
-            <label style="color: var(--accent);">⚠️ Faltas / Infrações (Atleta ou Equipa)</label>
+            <label style="color: var(--accent);">⚠️ Faltas / Infrações da Atleta</label>
             <div class="scout-btn-grid-faults">
                 <button class="btn-fault" onclick="trackScout('fault', 'Red')">🛑 Rede</button>
                 <button class="btn-fault" onclick="trackScout('fault', 'LinServ')">👟 Linha Saque</button>
@@ -512,8 +521,7 @@
     };
 
     const TEAM_SCOUT_KEY = "EQUIPA";
-    const TEAM_SCOUT_TARGET = { n: TEAM_SCOUT_KEY, nome: "Equipa (Coletivo)", isTeam: true };
-    const SCOUT_FIELDS = ["serve", "reception", "setting", "attack", "attackSO", "block", "defense", "fault"];
+    const SCOUT_FIELDS = ["serve", "reception", "setting", "attack", "attackSO", "block", "defense", "fault", "team"];
     const FAULT_LABELS = {
         Red: "Rede",
         LinServ: "Linha no Saque",
@@ -637,12 +645,26 @@
     }
 
     function createEmptyScoutBucket() {
-        return { serve: [], reception: [], setting: [], attack: [], attackSO: [], block: [], defense: [], fault: [] };
+        return { serve: [], reception: [], setting: [], attack: [], attackSO: [], block: [], defense: [], fault: [], team: [] };
+    }
+
+    function getTeamActions(raw) {
+        if (!raw) return [];
+        return [].concat(
+            raw.team || [],
+            raw.serve || [],
+            raw.reception || [],
+            raw.setting || [],
+            raw.attack || [],
+            raw.attackSO || [],
+            raw.block || [],
+            raw.defense || []
+        );
     }
 
     function getDisplayName(atletaOrNum) {
         if(!atletaOrNum || atletaOrNum === "?") return "?";
-        if(atletaOrNum === TEAM_SCOUT_KEY || (typeof atletaOrNum === "object" && atletaOrNum.isTeam)) return "Equipa";
+        if(atletaOrNum === TEAM_SCOUT_KEY) return "Equipa";
         let ath = typeof atletaOrNum === 'object' ? atletaOrNum : state.atletas.find(a => String(a.n) === String(atletaOrNum));
         if(!ath) return String(atletaOrNum);
         
@@ -786,41 +808,52 @@
 
     window.changeScoutSet = (s) => {
         currentScoutSet = s;
-        if (selectedScoutAtleta) {
-            selectScoutAtleta(selectedScoutAtleta);
-        }
+        if (selectedScoutAtleta) selectScoutAtleta(selectedScoutAtleta);
         renderScoutInterface();
     };
 
     window.trackScout = (fundamento, simbolo) => {
-        if(!selectedScoutAtleta) { alert("Selecione uma atleta ou Equipa primeiro!"); return; }
-        if(!state.scoutData) state.scoutData = {};
-        if(!state.scoutData[currentScoutSet]) state.scoutData[currentScoutSet] = {};
+        if (!selectedScoutAtleta) { alert("Selecione a atleta primeiro!"); return; }
+        if (!state.scoutData) state.scoutData = {};
+        if (!state.scoutData[currentScoutSet]) state.scoutData[currentScoutSet] = {};
 
         const targetKey = String(selectedScoutAtleta.n);
-        if(!state.scoutData[currentScoutSet][targetKey]) {
+        if (!state.scoutData[currentScoutSet][targetKey]) {
             state.scoutData[currentScoutSet][targetKey] = createEmptyScoutBucket();
         }
-        
+
         let targetList = state.scoutData[currentScoutSet][targetKey][fundamento];
-        if(!Array.isArray(targetList)) {
+        if (!Array.isArray(targetList)) {
             targetList = [];
             state.scoutData[currentScoutSet][targetKey][fundamento] = targetList;
         }
 
         targetList.push(simbolo);
 
-        if(fundamento === 'fault') {
+        if (fundamento === "fault") {
             const rotulo = FAULT_LABELS[simbolo] || simbolo;
-            const origem = selectedScoutAtleta.isTeam
-                ? "EQUIPA (Coletivo)"
-                : `Nº ${selectedScoutAtleta.n} (${getDisplayName(selectedScoutAtleta)})`;
-            state.logs.push(`SET ${currentScoutSet}: Falta de ${origem} — ${rotulo}`);
+            state.logs.push(`SET ${currentScoutSet}: Falta de Nº ${selectedScoutAtleta.n} (${getDisplayName(selectedScoutAtleta)}) — ${rotulo}`);
         }
 
         sync();
         renderScoutInterface();
-        if(navigator.vibrate) navigator.vibrate(50);
+        if (navigator.vibrate) navigator.vibrate(50);
+    };
+
+    window.trackTeamScout = (simbolo) => {
+        if (!state.scoutData) state.scoutData = {};
+        if (!state.scoutData[currentScoutSet]) state.scoutData[currentScoutSet] = {};
+        if (!state.scoutData[currentScoutSet][TEAM_SCOUT_KEY]) {
+            state.scoutData[currentScoutSet][TEAM_SCOUT_KEY] = createEmptyScoutBucket();
+        }
+        if (!Array.isArray(state.scoutData[currentScoutSet][TEAM_SCOUT_KEY].team)) {
+            state.scoutData[currentScoutSet][TEAM_SCOUT_KEY].team = [];
+        }
+
+        state.scoutData[currentScoutSet][TEAM_SCOUT_KEY].team.push(simbolo);
+        sync();
+        renderScoutInterface();
+        if (navigator.vibrate) navigator.vibrate(50);
     };
 
     window.trackAdvError = (tipo, delta = 1) => {
@@ -859,9 +892,7 @@
         document.querySelectorAll('.scout-atleta-card').forEach(c => c.classList.remove('active'));
         const card = document.getElementById(`scout-atleta-${atleta.n}`);
         if (card) card.classList.add('active');
-        document.getElementById('scout-atleta-nome').innerText = atleta.isTeam
-            ? `Scout (SET ${currentScoutSet}): EQUIPA (Coletivo)`
-            : `Scout (SET ${currentScoutSet}): Nº ${atleta.n} - ${getDisplayName(atleta)}`;
+        document.getElementById('scout-atleta-nome').innerText = `Scout (SET ${currentScoutSet}): Nº ${atleta.n} - ${getDisplayName(atleta)}`;
     }
 
     function buildScoutTableRow(label, raw, rowClass = "") {
@@ -900,16 +931,6 @@
 
         const lista = document.getElementById('scout-lista-atletas');
         lista.innerHTML = "";
-
-        const teamDiv = document.createElement('div');
-        teamDiv.className = 'scout-atleta-card team-card';
-        teamDiv.id = `scout-atleta-${TEAM_SCOUT_KEY}`;
-        teamDiv.innerHTML = `<strong>EQUIPA</strong><span>Coletivo</span>`;
-        teamDiv.onclick = () => selectScoutAtleta(TEAM_SCOUT_TARGET);
-        if (selectedScoutAtleta && String(selectedScoutAtleta.n) === TEAM_SCOUT_KEY) {
-            teamDiv.classList.add('active');
-        }
-        lista.appendChild(teamDiv);
         
         state.atletas.sort((a,b)=>a.n-b.n).forEach(a => {
             let div = document.createElement('div');
@@ -932,8 +953,12 @@
             body.innerHTML += buildScoutTableRow(`Nº ${a.n} (${getDisplayName(a)})`, raw);
         });
 
-        const teamRaw = setData[TEAM_SCOUT_KEY] || {};
-        body.innerHTML += buildScoutTableRow("EQUIPA (Coletivo)", teamRaw, "team-row");
+        const teamStats = calculateActionStats(getTeamActions(setData[TEAM_SCOUT_KEY]));
+        body.innerHTML += `
+            <tr class="team-row">
+                <td style="font-weight:bold; text-align:left;">EQUIPA (Coletivo)</td>
+                <td colspan="8">${teamStats.attempts > 0 ? `${teamStats.efficiency}% / ${teamStats.quality}% · Att:${teamStats.attempts} (${teamStats.countsText})` : '-'}</td>
+            </tr>`;
     }
 
     function getTechnicalFeedback(raw) {
@@ -1016,6 +1041,17 @@
                     if(Array.isArray(raw[f])) geralData[entry.key][f] = geralData[entry.key][f].concat(raw[f]);
                 });
 
+                if (entry.isTeam) {
+                    const eq = calculateActionStats(getTeamActions(raw));
+                    pontosPropriosSet += eq.points;
+                    setHtmlContent += `
+                        <div class="card card-team">
+                            <div class="card-header"><span>${entry.headerLeft}</span><span>${entry.headerRight}</span></div>
+                            <div class="box">Ações Coletivas (Efi / Qld)<strong>${eq.efficiency}% / ${eq.quality}%</strong><small>Att:${eq.attempts} (${eq.countsText})</small></div>
+                        </div>`;
+                    return;
+                }
+
                 let serv = calculateActionStats(raw.serve);
                 let rec = calculateActionStats(raw.reception);
                 let setSt = calculateActionStats(raw.setting, SETTING_WEIGHTS);
@@ -1029,7 +1065,7 @@
                 pontosPropriosSet += ptoEntry;
 
                 setHtmlContent += `
-                    <div class="card ${entry.isTeam ? 'card-team' : ''}">
+                    <div class="card">
                         <div class="card-header"><span>${entry.headerLeft}</span><span>${entry.headerRight}</span></div>
                         <div class="grid">
                             <div class="box">Saque (Efi / Qld)<strong>${serv.attempts > 0 ? `${serv.efficiency}% / ${serv.quality}%` : '-'}</strong><small>Att:${serv.attempts} (${serv.countsText})</small></div>
@@ -1068,6 +1104,17 @@
 
         orderedGeralKeys.forEach(entryKey => {
             const g = geralData[entryKey];
+
+            if (g.isTeam) {
+                const eq = calculateActionStats(getTeamActions(g));
+                geralHtmlContent += `
+                    <div class="card card-geral card-team">
+                        <div class="card-header"><span>${g.headerLeft}</span><span>BALANÇO GERAL DO JOGO</span></div>
+                        <div class="box">Ações Coletivas (Efi / Qld)<strong>${eq.efficiency}% / ${eq.quality}%</strong><small>Tot:${eq.attempts} (${eq.countsText})</small></div>
+                    </div>`;
+                return;
+            }
+
             const feedback = getTechnicalFeedback(g);
             
             let serv = calculateActionStats(g.serve);
@@ -1080,7 +1127,7 @@
             let flt = calculateFaultStats(g.fault);
 
             geralHtmlContent += `
-                <div class="card card-geral ${g.isTeam ? 'card-team' : ''}">
+                <div class="card card-geral">
                     <div class="card-header"><span>${g.headerLeft}</span><span>BALANÇO GERAL DO JOGO</span></div>
                     <div class="grid">
                         <div class="box">Saque Efi / Qld<strong>${serv.attempts > 0 ? `${serv.efficiency}% / ${serv.quality}%` : '-'}</strong><small>Tot:${serv.attempts} (${serv.countsText})</small></div>
@@ -1204,15 +1251,10 @@
         let scoutSummaryTableHtml = "";
         let temScoutReg = false;
 
-        const pdfRows = [
-            ...state.atletas.map(a => ({ key: String(a.n), label: `Nº ${a.n} - ${getDisplayName(a)}`, isTeam: false })),
-            { key: TEAM_SCOUT_KEY, label: "EQUIPA (Coletivo)", isTeam: true }
-        ];
-
-        pdfRows.forEach(item => {
+        state.atletas.forEach(a => {
             let totalServ = [], totalRec = [], totalAtk = [], totalAtkSO = [], totalBloc = [], totalFault = [];
             ["1", "2", "3", "4", "5"].forEach(sNum => {
-                const sData = (state.scoutData && state.scoutData[sNum] && state.scoutData[sNum][item.key]) ? state.scoutData[sNum][item.key] : null;
+                const sData = (state.scoutData && state.scoutData[sNum] && state.scoutData[sNum][a.n]) ? state.scoutData[sNum][a.n] : null;
                 if(sData) {
                     if(Array.isArray(sData.serve)) totalServ = totalServ.concat(sData.serve);
                     if(Array.isArray(sData.reception)) totalRec = totalRec.concat(sData.reception);
@@ -1232,8 +1274,8 @@
                 let flt = calculateFaultStats(totalFault);
 
                 scoutSummaryTableHtml += `
-                    <tr style="${item.isTeam ? 'background:#e0f2fe;' : ''}">
-                        <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: bold; text-align: left;">${item.label}</td>
+                    <tr>
+                        <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: bold; text-align: left;">Nº ${a.n} - ${getDisplayName(a)}</td>
                         <td style="border: 1px solid #cbd5e1; padding: 6px;">${serv.attempts > 0 ? `${serv.points} Aces (${serv.efficiency}%)` : '-'}</td>
                         <td style="border: 1px solid #cbd5e1; padding: 6px;">${rec.attempts > 0 ? `${rec.quality}%` : '-'}</td>
                         <td style="border: 1px solid #cbd5e1; padding: 6px;">${atk.attempts > 0 ? `${atk.efficiency}%` : '-'}</td>
@@ -1243,6 +1285,23 @@
                 `;
             }
         });
+
+        let totalTeamActions = [];
+        ["1", "2", "3", "4", "5"].forEach(sNum => {
+            const sTeam = (state.scoutData && state.scoutData[sNum] && state.scoutData[sNum][TEAM_SCOUT_KEY]) ? state.scoutData[sNum][TEAM_SCOUT_KEY] : null;
+            if (sTeam) totalTeamActions = totalTeamActions.concat(getTeamActions(sTeam));
+        });
+
+        if (totalTeamActions.length > 0) {
+            temScoutReg = true;
+            const eq = calculateActionStats(totalTeamActions);
+            scoutSummaryTableHtml += `
+                <tr style="background:#e0f2fe;">
+                    <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: bold; text-align: left;">EQUIPA (Coletivo)</td>
+                    <td colspan="5" style="border: 1px solid #cbd5e1; padding: 6px; font-weight: bold;">${eq.points} Ptos · ${eq.efficiency}% / ${eq.quality}% (${eq.countsText})</td>
+                </tr>
+            `;
+        }
 
         let scoutSectionHtml = temScoutReg ? `
             <h3 style="font-size: 13px; text-transform: uppercase; color: #0f172a; border-left: 4px solid #f59e0b; padding-left: 8px; margin: 20px 0 10px 0;">Resumo Geral de Rendimento e Saques</h3>
